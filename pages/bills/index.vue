@@ -93,7 +93,7 @@
 
     <!-- Catat pembayaran -->
     <div v-if="modal === 'pay' && current" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+      <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto" @paste="handleProofPaste">
         <h3 class="text-base font-semibold text-slate-900 mb-1">{{ t('bills.payTitle') }}</h3>
         <p class="text-xs text-slate-500 mb-4">{{ current.provider }} · {{ typeLabel(current) }} · {{ t('bills.dueDate') }} {{ fmtDate(current.due_date) }}</p>
         <div class="space-y-4">
@@ -113,6 +113,7 @@
               <input type="file" accept="image/*,application/pdf" class="hidden" :disabled="uploading" @change="onPickProof" />
             </label>
             <a v-if="pForm.proof" :href="`/uploads/${pForm.proof.filename}`" target="_blank" rel="noopener" class="text-xs text-indigo-600 ml-2">{{ pForm.proof.original_name }}</a>
+            <p class="text-xs text-slate-400 mt-1">{{ t('bills.pasteHint') }}</p>
           </div>
           <div><label class="label">{{ t('bills.notes') }}</label><textarea v-model="pForm.note" rows="2" class="input" /></div>
         </div>
@@ -268,7 +269,18 @@ async function onPickProof(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
+  if (file) await uploadProof(file)
+}
+async function handleProofPaste(e: ClipboardEvent) {
+  const item = Array.from(e.clipboardData?.items || []).find(i => i.type.startsWith('image/'))
+  if (!item) return
+  e.preventDefault()
+  const file = item.getAsFile()
+  if (!file || uploading.value) return
+  const ext = item.type.split('/')[1] || 'png'
+  await uploadProof(new File([file], `paste-${Date.now()}.${ext}`, { type: item.type }))
+}
+async function uploadProof(file: File) {
   uploading.value = true
   try {
     const fd = new FormData()

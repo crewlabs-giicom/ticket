@@ -256,6 +256,7 @@
     "newDueHint": "Terisi otomatis dari siklus, bisa diubah.",
     "proof": "Bukti Bayar",
     "uploadProof": "Unggah Bukti",
+    "pasteHint": "atau tekan Ctrl+V untuk paste gambar",
     "uploading": "Mengunggah...",
     "history": "Riwayat",
     "historyTitle": "Riwayat Pembayaran",

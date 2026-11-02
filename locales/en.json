@@ -256,6 +256,7 @@
     "newDueHint": "Filled from the cycle automatically; editable.",
     "proof": "Proof of Payment",
     "uploadProof": "Upload Proof",
+    "pasteHint": "or press Ctrl+V to paste an image",
     "uploading": "Uploading...",
     "history": "History",
     "historyTitle": "Payment History",

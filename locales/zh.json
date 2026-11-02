@@ -256,6 +256,7 @@
     "newDueHint": "根据周期自动填写，可修改。",
     "proof": "付款凭证",
     "uploadProof": "上传凭证",
+    "pasteHint": "或按 Ctrl+V 粘贴图片",
     "uploading": "上传中...",
     "history": "历史",
     "historyTitle": "付款历史",
