@@ -394,6 +394,7 @@
       "noClients": "No clients",
       "alsoIn": "Also in",
       "effective": "Effective",
+      "fallbackTip": "The route for this mark is inactive (gateway/WAN down): client falls back to the main table (YESNET)",
       "col": {
         "status": "Status",
         "ip": "IP",

@@ -394,6 +394,7 @@
       "noClients": "Tidak ada klien",
       "alsoIn": "Juga ada di",
       "effective": "Yang berlaku",
+      "fallbackTip": "Route untuk mark ini tidak aktif (gateway/WAN down): klien jatuh ke tabel main (YESNET)",
       "col": {
         "status": "Status",
         "ip": "IP",

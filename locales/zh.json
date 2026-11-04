@@ -394,6 +394,7 @@
       "noClients": "没有客户端",
       "alsoIn": "同时存在于",
       "effective": "生效",
+      "fallbackTip": "此标记的路由未激活（网关/WAN 中断）：客户端回退到主路由表 (YESNET)",
       "col": {
         "status": "状态",
         "ip": "IP",

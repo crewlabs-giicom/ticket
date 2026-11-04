@@ -3,7 +3,7 @@ import { summarizePing, pickRepresentative, classifyQuality, type PingSummary } 
 import { pingConfig } from './pingConfig'
 import { setPingDiag, type PingDiagTarget } from './pingDiag'
 import {
-  activeAddressesByInterface, aggregateClientRates, buildClients, buildInterfaceViews, buildSubnetDefs, groupClients,
+  activeAddressesByInterface, aggregateClientRates, buildClients, buildInterfaceViews, buildMarkRules, buildSubnetDefs, groupClients,
   interfaceRole, resolveWanPing, routerIpSet, summarize, wanMemberSet,
   type InterfaceRole, type RosRow, type WanPingSetup, type WanState,
 } from './logic'
@@ -123,15 +123,18 @@ export async function getInterfaces() {
 }
 
 export async function getClients() {
-  const [base, arp, leases, addressList] = await Promise.all([
+  const [base, arp, leases, addressList, mangle, routes] = await Promise.all([
     loadInterfaceBase(),
     rosRead('/ip/arp/print'),
     rosRead('/ip/dhcp-server/lease/print'),
     rosRead('/ip/firewall/address-list/print'),
+    rosRead('/ip/firewall/mangle/print'),
+    rosRead('/ip/route/print'),
   ])
   const subnets = buildSubnetDefs(base.addresses, base.roleByInterface)
+  const markRules = buildMarkRules(mangle, routes, base.addresses, base.interfaces)
   const clients = buildClients({
-    arp, leases, addressList, subnets,
+    arp, leases, addressList, markRules, subnets,
     routerIps: routerIpSet(base.addresses), roleByInterface: base.roleByInterface,
   })
   const commentByInterface = new Map(base.interfaces.map(i => [i.name || '', i.comment || '']))

@@ -418,10 +418,13 @@ const jalurOptions = computed(() => [
   ...Object.keys(clients.value?.summary.perJalur || {}).map(j => ({ value: j, label: j })),
 ])
 function jalurClass(j: string) {
-  if (j.startsWith('YESNET')) return 'bg-blue-100 text-blue-700'
-  if (j.includes('INDIHOME')) return 'bg-red-100 text-red-700'
-  if (j.includes('XL')) return 'bg-purple-100 text-purple-700'
-  if (j.includes('BIZNET')) return 'bg-orange-100 text-orange-700'
+  const u = j.toUpperCase()
+  if (u.includes('FALLBACK')) return 'bg-amber-100 text-amber-800'
+  if (u.startsWith('YESNET')) return 'bg-blue-100 text-blue-700'
+  if (u.includes('INDIHOME')) return 'bg-red-100 text-red-700'
+  if (u.includes('XL')) return 'bg-purple-100 text-purple-700'
+  if (u.includes('BIZNET')) return 'bg-orange-100 text-orange-700'
+  if (u.includes('HIFI')) return 'bg-teal-100 text-teal-700'
   return 'bg-slate-100 text-slate-700'
 }
 function matches(c: ClientView) {
@@ -491,7 +494,7 @@ const ClientTable = defineComponent({
               h('td', { class: 'px-3 py-2 font-mono text-xs hidden md:table-cell' }, c.mac || '—'),
               h('td', { class: 'px-3 py-2' }, h('span', {
                 class: `badge ${props.jalurClass(c.jalur)}`,
-                title: c.jalurConflict.length ? `${props.t('infra.mikrotik.alsoIn')}: ${c.jalurConflict.filter(x => x !== c.jalurList).join(', ')}. ${props.t('infra.mikrotik.effective')}: ${c.jalurList}` : undefined,
+                title: c.jalurFallback ? props.t('infra.mikrotik.fallbackTip') : c.jalurConflict.length ?`${props.t('infra.mikrotik.alsoIn')}: ${c.jalurConflict.filter(x => x !== c.jalurList).join(', ')}. ${props.t('infra.mikrotik.effective')}: ${c.jalurList}` : undefined,
               }, `${c.jalurConflict.length ? '⚠ ' : ''}${c.jalur}`)),
               h('td', { class: 'px-3 py-2 text-xs font-mono whitespace-nowrap' }, speed(c)),
               h('td', { class: 'px-3 py-2 text-xs hidden md:table-cell' }, dhcp(c)),

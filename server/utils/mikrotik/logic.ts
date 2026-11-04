@@ -23,24 +23,14 @@ export interface ClientView {
   jalur: string
   jalurList: string | null
   jalurConflict: string[]
+  /** true: mark routing ada tapi route-nya tidak aktif, klien jatuh ke tabel main. */
+  jalurFallback: boolean
 }
 
 export interface SubnetView {
   cidr: string; interface: string; interfaceComment: string; routerAddress: string
   clients: ClientView[]; online: number; total: number
 }
-
-// Urutan rule mangle di router (atas -> bawah). Semua rule passthrough=yes, jadi kalau satu IP
-// ada di beberapa list, list yang rule-nya PALING BAWAH yang berlaku.
-// HARUS disesuaikan kalau urutan mangle di router berubah.
-export const VIA_LISTS = [
-  'VIA INDIHOME',
-  'VIA BIZNET',
-  'VIA BIZNET DEDICATED 60 MBPS',
-  'VIA BIZNET LC',
-  'VIA MAXINDO',
-  'VIA XL SATU',
-] as const
 
 export const JALUR_UTAMA = 'YESNET (utama)'
 
@@ -237,28 +227,111 @@ export function findSubnet(ip: string, subnets: SubnetDef[]): SubnetDef | null {
 }
 
 // ---------- Jalur internet ----------
+// Dibaca dari konfigurasi router (read-only), meniru logika router:
+//   mangle prerouting mark-routing (urutan rule) -> src-address-list -> new-routing-mark
+//   -> route default aktif dengan routing-mark itu -> gateway -> interface WAN -> label.
+// Catatan: kondisi mangle lain (dst-address-type, in-interface, dst, dll) tidak dievaluasi; rule dianggap
+// cocok bila IP klien ada di src-address-list-nya.
 
-export interface ViaEntry { list: string; range: IpRange }
+/** address-list: nama list -> daftar range IP (entri disabled / domain / invalid diabaikan). */
+export type ListRanges = Map<string, IpRange[]>
 
-export function buildViaEntries(addressList: RosRow[]): ViaEntry[] {
-  const out: ViaEntry[] = []
+export function buildListRanges(addressList: RosRow[]): ListRanges {
+  const out: ListRanges = new Map()
   for (const e of addressList) {
-    if (e.disabled === 'true' || !e.list || !(VIA_LISTS as readonly string[]).includes(e.list)) continue
+    if (e.disabled === 'true' || !e.list) continue
     const range = parseAddressEntry(e.address)
-    if (range) out.push({ list: e.list, range })
+    if (!range) continue
+    const arr = out.get(e.list)
+    if (arr) arr.push(range)
+    else out.set(e.list, [range])
   }
   return out
 }
 
-export function resolveJalur(ip: string, via: ViaEntry[]): Pick<ClientView, 'jalur' | 'jalurList' | 'jalurConflict'> {
+export interface MarkRule {
+  /** src-address-list pada rule mangle. */
+  list: string
+  mark: string
+  /** passthrough=yes: rule berikutnya masih dievaluasi (dan bisa menimpa mark). */
+  passthrough: boolean
+  /** Label WAN (dari comment interface / nama interface); null bila tidak ada route untuk mark ini. */
+  wan: string | null
+  /** true bila ada route default aktif untuk mark ini dan interface WAN-nya running. */
+  active: boolean
+}
+
+/** "WAN Hifi Indosat" -> "HIFI INDOSAT"; tanpa comment dipakai nama interface. */
+export function wanLabel(iface: RosRow | undefined, fallbackName: string): string {
+  const c = (iface?.comment || '').replace(/^\s*wan(\s+to)?\s*[:\-]?\s*/i, '').trim()
+  return (c || iface?.name || fallbackName).toUpperCase()
+}
+
+function routeInterface(r: RosRow, addresses: RosRow[], ifaceNames: Set<string>): string | null {
+  const imm = r['immediate-gw'] || ''
+  if (imm.includes('%')) return imm.split('%').pop()!
+  const gw = r.gateway || ''
+  if (ifaceNames.has(gw)) return gw
+  const g = ipToInt(gw.split('%')[0])
+  if (g === null) return null
+  let best: { name: string; prefix: number } | null = null
+  for (const a of addresses) {
+    if (a.disabled === 'true' || !a.interface || !a.address) continue
+    const c = parseCidr(a.address)
+    if (c && g >= c.first && g <= c.last && (!best || c.prefix > best.prefix)) best = { name: a.interface, prefix: c.prefix }
+  }
+  return best?.name ?? null
+}
+
+/** Rule mark-routing aktif, urutan asli router dipertahankan. */
+export function buildMarkRules(mangle: RosRow[], routes: RosRow[], addresses: RosRow[], interfaces: RosRow[]): MarkRule[] {
+  const ifaceByName = new Map(interfaces.map(i => [i.name || '', i]))
+  const ifaceNames = new Set(ifaceByName.keys())
+  const tableOf = (r: RosRow) => r['routing-table'] || r['routing-mark'] || 'main'
+  const out: MarkRule[] = []
+
+  for (const m of mangle) {
+    if (m.disabled === 'true' || m.chain !== 'prerouting' || m.action !== 'mark-routing') continue
+    const list = m['src-address-list'] || ''
+    const mark = m['new-routing-mark'] || ''
+    if (!list || list.startsWith('!') || !mark) continue
+
+    const defaults = routes
+      .filter(r => r['dst-address'] === '0.0.0.0/0' && r.disabled !== 'true' && tableOf(r) === mark)
+      .map(r => ({ r, iface: routeInterface(r, addresses, ifaceNames) }))
+      .sort((a, b) => (Number(a.r.distance) || 1) - (Number(b.r.distance) || 1))
+    const usable = defaults.find(d => d.r.active !== 'false' && d.r.inactive !== 'true'
+      && !(d.iface && ifaceByName.get(d.iface)?.running === 'false'))
+    const shown = usable ?? defaults[0]
+    out.push({
+      list, mark, passthrough: m.passthrough !== 'false',
+      wan: shown ? (shown.iface ? wanLabel(ifaceByName.get(shown.iface), shown.iface) : (shown.r.gateway || mark)) : null,
+      active: !!usable,
+    })
+  }
+  return out
+}
+
+export function resolveJalur(ip: string, lists: ListRanges, rules: MarkRule[]): Pick<ClientView, 'jalur' | 'jalurList' | 'jalurConflict' | 'jalurFallback'> {
   const n = ipToInt(ip)
-  const matched = new Set<string>()
-  if (n !== null) for (const v of via) if (n >= v.range.first && n <= v.range.last) matched.add(v.list)
-  // urutan sesuai mangle (atas -> bawah); yang terakhir menang
-  const ordered = VIA_LISTS.filter(l => matched.has(l))
-  if (!ordered.length) return { jalur: JALUR_UTAMA, jalurList: null, jalurConflict: [] }
-  const winner = ordered[ordered.length - 1]
-  return { jalur: winner, jalurList: winner, jalurConflict: ordered.length > 1 ? [...ordered] : [] }
+  const normal = { jalur: JALUR_UTAMA, jalurList: null, jalurConflict: [] as string[], jalurFallback: false }
+  if (n === null) return normal
+
+  // Evaluasi berurutan seperti router: rule passthrough=no menghentikan; passthrough=yes boleh ditimpa rule berikutnya.
+  const matched: MarkRule[] = []
+  for (const r of rules) {
+    if (!lists.get(r.list)?.some(x => n >= x.first && n <= x.last)) continue
+    matched.push(r)
+    if (!r.passthrough) break
+  }
+  if (!matched.length) return normal
+
+  const win = matched[matched.length - 1]
+  const names = [...new Set(matched.map(r => r.wan ?? r.mark))]
+  const conflict = names.length > 1 ? names : []
+  const label = win.wan ?? win.mark
+  if (!win.active) return { jalur: `${JALUR_UTAMA} · fallback (${label} down)`, jalurList: win.list, jalurConflict: conflict, jalurFallback: true }
+  return { jalur: label, jalurList: win.list, jalurConflict: conflict, jalurFallback: false }
 }
 
 // ---------- Klien (ARP + DHCP) ----------
@@ -267,13 +340,14 @@ export interface ClientInputs {
   arp: RosRow[]
   leases: RosRow[]
   addressList: RosRow[]
+  markRules: MarkRule[]
   subnets: SubnetDef[]
   routerIps: Set<string>
   roleByInterface: Map<string, InterfaceRole>
 }
 
 export function buildClients(inp: ClientInputs): ClientView[] {
-  const via = buildViaEntries(inp.addressList)
+  const lists = buildListRanges(inp.addressList)
   const byIp = new Map<string, ClientView>()
 
   for (const a of inp.arp) {
@@ -285,7 +359,7 @@ export function buildClients(inp: ClientInputs): ClientView[] {
       online: a.complete === undefined ? true : a.complete === 'true',
       sources: ['arp'], dhcpStatus: null, dhcpStatic: null, dhcpServer: null,
       lastSeen: null, comment: a.comment || '',
-      jalur: '', jalurList: null, jalurConflict: [],
+      jalur: '', jalurList: null, jalurConflict: [], jalurFallback: false,
     })
   }
 
@@ -298,7 +372,7 @@ export function buildClients(inp: ClientInputs): ClientView[] {
       c = {
         ip, mac: l['active-mac-address'] || l['mac-address'] || '', hostname: '', interface: '',
         online: false, sources: [], dhcpStatus: null, dhcpStatic: null, dhcpServer: null,
-        lastSeen: null, comment: '', jalur: '', jalurList: null, jalurConflict: [],
+        lastSeen: null, comment: '', jalur: '', jalurList: null, jalurConflict: [], jalurFallback: false,
       }
       byIp.set(ip, c)
     }
@@ -315,7 +389,7 @@ export function buildClients(inp: ClientInputs): ClientView[] {
   const out: ClientView[] = []
   for (const c of byIp.values()) {
     if (!c.interface) c.interface = findSubnet(c.ip, inp.subnets)?.interface || ''
-    Object.assign(c, resolveJalur(c.ip, via))
+    Object.assign(c, resolveJalur(c.ip, lists, inp.markRules))
     out.push(c)
   }
   return out

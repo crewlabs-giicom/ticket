@@ -9,7 +9,8 @@ const TTL_BY_PATH: Record<string, number> = {
   '/interface/list/member/print': 60000,
   '/ip/address/print': 60000,
   '/interface/monitor-traffic': 900, // grafik realtime ~1 dtk; admin lain berbagi hasil cache yang sama
-  '/ip/route/print': 60000,
+  '/ip/route/print': 15000, // status aktif/tidaknya route dipakai kolom Route klien
+  '/ip/firewall/mangle/print': 30000,
   '/routing/rule/print': 60000,
   '/ip/route/rule/print': 60000,
   '/ip/arp/print': 10000,

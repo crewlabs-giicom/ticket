@@ -16,16 +16,28 @@ const IFACES: Array<[string, string, boolean, boolean]> = [
   ['ether10', 'WAN INDIHOME', false, false],
   ['ether11', 'LAN Ruko E F (IP 4)', true, false],
   ['ether12', 'TIDAK BISA DIPAKAI', false, true],
+  ['ether13', 'WAN Hifi Indosat', true, false],
 ]
 
 const ADDRESSES: Array<[string, string]> = [
   ['103.209.250.18/29', 'ether1'], ['10.10.3.1/24', 'ether3'], ['192.168.0.2/24', 'ether4'],
   ['10.10.96.1/24', 'ether6'], ['192.168.12.2/24', 'ether7'], ['192.168.20.2/24', 'ether8'],
   ['192.168.18.2/24', 'ether9'], ['192.168.100.2/24', 'ether10'],
-  ['10.10.4.1/24', 'ether11'], ['10.10.10.1/24', 'ether11'],
+  ['10.10.4.1/24', 'ether11'], ['10.10.10.1/24', 'ether11'], ['192.168.30.2/24', 'ether13'],
 ]
 
-const WAN_PORTS = ['ether1', 'ether4', 'ether7', 'ether8', 'ether9', 'ether10']
+const WAN_PORTS = ['ether1', 'ether4', 'ether7', 'ether8', 'ether9', 'ether10', 'ether13']
+
+// Mangle prerouting mark-routing (urutan router). mark sengaja dibuat sama dengan nama list.
+const MANGLE: Array<[string, boolean, boolean]> = [
+  // src-address-list (= routing mark), passthrough, disabled
+  ['VIA INDIHOME', true, false], // passthrough=yes -> bisa ditimpa rule berikutnya
+  ['VIA BIZNET', false, false],
+  ['VIA XL SATU', false, false],
+  ['VIA BIZNET LC', false, false],
+  ['VIA HIFI INDOSAT', false, false],
+  ['VIA MAXINDO', false, true], // disabled -> diabaikan
+]
 
 // ip, mac, hostname, iface, inArp, lease, online
 const CLIENTS: Array<[string, string, string, string, boolean, 'static' | 'dynamic' | null, boolean]> = [
@@ -49,7 +61,8 @@ const ADDRESS_LIST: Array<[string, string, boolean]> = [
   ['VIA INDIHOME', '10.10.3.68', false], // konflik dengan VIA BIZNET -> VIA BIZNET menang
   ['VIA XL SATU', '10.10.96.10-10.10.96.20', false],
   ['VIA BIZNET LC', '10.10.4.20', false],
-  ['VIA MAXINDO', '10.10.4.50', true], // disabled -> diabaikan
+  ['VIA HIFI INDOSAT', '10.10.4.0/24', false], // juga ada di ALL LAN (list non-mark tidak boleh berpengaruh)
+  ['VIA MAXINDO', '10.10.4.50', true], // entri disabled -> diabaikan
   ['VIA BIZNET', 'contoh-domain.com', false], // domain -> diabaikan
   ['ALL LAN', '10.10.0.0/16', false], // bukan list jalur
   ['tiktok', 'www.tiktok.com', false],
@@ -124,12 +137,20 @@ export function mockRead(path: string, params: string[] = []): RosRow[] {
       // ether1 = default main (distance 1); WAN lain lewat tabel routing sendiri; ether10 hanya cadangan di main
       return [
         { '.id': '*Z0', 'dst-address': '0.0.0.0/0', gateway: '103.209.250.17', 'routing-table': 'main', distance: '1', disabled: 'false' },
-        { '.id': '*Z1', 'dst-address': '0.0.0.0/0', gateway: '192.168.0.1', 'routing-table': 'to_xl', distance: '1', disabled: 'false' },
-        { '.id': '*Z2', 'dst-address': '0.0.0.0/0', gateway: '192.168.12.1', 'routing-table': 'to_biznet60', distance: '1', disabled: 'false' },
-        { '.id': '*Z3', 'dst-address': '0.0.0.0/0', gateway: '192.168.20.1', 'routing-table': 'to_biznet_lc', distance: '1', disabled: 'false' },
-        { '.id': '*Z4', 'dst-address': '0.0.0.0/0', gateway: '192.168.18.1', 'routing-table': 'to_biznet350', distance: '1', disabled: 'false' },
-        { '.id': '*Z5', 'dst-address': '0.0.0.0/0', gateway: '192.168.100.1', 'routing-table': 'main', distance: '5', disabled: 'false' },
+        { '.id': '*Z1', 'dst-address': '0.0.0.0/0', gateway: '192.168.0.1', 'routing-table': 'VIA XL SATU', distance: '1', disabled: 'false', active: 'true' },
+        { '.id': '*Z2', 'dst-address': '0.0.0.0/0', gateway: '192.168.12.1', 'routing-table': 'VIA BIZNET DEDICATED 60 MBPS', distance: '1', disabled: 'false', active: 'true' },
+        { '.id': '*Z3', 'dst-address': '0.0.0.0/0', gateway: '192.168.20.1', 'routing-table': 'VIA BIZNET LC', distance: '1', disabled: 'false', active: 'true' },
+        { '.id': '*Z4', 'dst-address': '0.0.0.0/0', gateway: '192.168.18.1', 'routing-table': 'VIA BIZNET', distance: '1', disabled: 'false', active: 'true' },
+        { '.id': '*Z5', 'dst-address': '0.0.0.0/0', gateway: '192.168.100.1', 'routing-table': 'main', distance: '5', disabled: 'false', active: 'true' },
+        { '.id': '*Z6', 'dst-address': '0.0.0.0/0', gateway: '192.168.30.1', 'routing-table': 'VIA HIFI INDOSAT', distance: '1', disabled: 'false', active: 'true' },
+        // WAN INDIHOME (ether10) mati -> route mark-nya tidak aktif
+        { '.id': '*Z7', 'dst-address': '0.0.0.0/0', gateway: '192.168.100.1', 'routing-table': 'VIA INDIHOME', distance: '1', disabled: 'false', active: 'false' },
       ]
+    case '/ip/firewall/mangle/print':
+      return MANGLE.map(([list, passthrough, disabled], i) => ({
+        '.id': `*G${i}`, chain: 'prerouting', action: 'mark-routing', 'new-routing-mark': list,
+        'src-address-list': list, 'dst-address-type': '!local', passthrough: String(passthrough), disabled: String(disabled),
+      }))
     case '/routing/rule/print':
     case '/ip/route/rule/print':
       return []
