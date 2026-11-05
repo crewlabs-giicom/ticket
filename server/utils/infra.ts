@@ -6,9 +6,9 @@ export function requireInfraUser(event: H3Event) {
   return requireRole(event, ['admin', 'staff'])
 }
 
-/** Hanya admin yang boleh mengubah data master infrastruktur. */
+/** Admin & staff boleh mengubah data master infrastruktur (ruangan, PC, device, jadwal, dll). */
 export function requireInfraAdmin(event: H3Event) {
-  return requireRole(event, ['admin'])
+  return requireRole(event, ['admin', 'staff'])
 }
 
 import { NETWORK_THRESHOLDS } from '../../utils/networkAnalysis'

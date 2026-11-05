@@ -119,7 +119,7 @@
               <th class="text-center px-2 py-2">{{ t('infra.network.status.label') }}</th>
               <th class="text-left px-2 py-2">{{ t('infra.network.analysis.label') }}</th>
               <th class="text-left px-2 py-2 hidden md:table-cell">{{ t('infra.network.checkedBy') }}</th>
-              <th v-if="auth.isAdmin" class="px-2" />
+              <th v-if="auth.isStaffOrAdmin" class="px-2" />
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -145,7 +145,7 @@
                 </ul>
               </td>
               <td class="px-2 py-2 text-xs text-slate-500 hidden md:table-cell">{{ r.checked_by_name || '—' }} <span class="text-slate-300">({{ t(`infra.network.source.${r.source}`) }})</span></td>
-              <td v-if="auth.isAdmin" class="px-2"><button @click="deleteRow(r)" class="btn-ghost py-1 px-2 text-xs text-red-500 hover:bg-red-50">{{ t('common.delete') }}</button></td>
+              <td v-if="auth.isStaffOrAdmin" class="px-2"><button @click="deleteRow(r)" class="btn-ghost py-1 px-2 text-xs text-red-500 hover:bg-red-50">{{ t('common.delete') }}</button></td>
             </tr>
           </tbody>
         </table>

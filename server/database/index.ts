@@ -1053,7 +1053,7 @@ async function migrate(db: mysql.Pool) {
     ['Pembersihan PC', '/infra/cleaning', 'clipboard', 3],
     ['Jaringan', '/infra/mikrotik', 'chart-bar', 4],
   ]
-  for (const role of ['admin', 'staff']) {
+  for (const role of ['staff']) {
     await db.execute(
       `INSERT INTO menus (name, path, icon, order_index, role) SELECT 'Infrastruktur', NULL, 'server', 20, ? WHERE NOT EXISTS (SELECT 1 FROM menus WHERE name='Infrastruktur' AND path IS NULL AND role=?)`,
       [role, role]
@@ -1070,7 +1070,7 @@ async function migrate(db: mysql.Pool) {
 
   // Menu "Jaringan" (MikroTik, read-only) kini ikut infraChildren (admin & staff). Perbaiki baris lama yang
   // parent_id-nya menunjuk folder role lain (mis. role diubah lewat Master Menu) agar tidak jadi anak yatim.
-  for (const role of ['admin', 'staff']) {
+  for (const role of ['staff']) {
     await db.execute(
       `UPDATE menus SET parent_id = (SELECT id FROM (SELECT id FROM menus WHERE name='Infrastruktur' AND path IS NULL AND role=? LIMIT 1) x)
        WHERE path='/infra/mikrotik' AND role=?`,
@@ -1091,6 +1091,23 @@ async function migrate(db: mysql.Pool) {
       [role, role, role]
     ).catch(() => {})
   }
+
+  // Rapikan menu Infrastruktur & Tagihan: satu set baris role 'staff' (dilihat staff + admin).
+  // 1) hapus baris admin yang duplikat dengan baris staff, 2) kumpulkan semua anak staff ke satu folder staff,
+  // 3) hapus baris staff ganda (path sama) dan folder staff ganda.
+  try {
+    await db.execute(`DELETE a FROM menus a JOIN menus s ON s.role='staff' AND s.name=a.name AND s.path <=> a.path
+                      WHERE a.role='admin' AND (a.path IN ('/infra/rooms','/infra/network','/infra/cleaning','/infra/mikrotik','/bills') OR (a.name='Infrastruktur' AND a.path IS NULL))`)
+    await db.execute(`UPDATE menus SET is_active=1 WHERE role='staff' AND (path IN ('/infra/rooms','/infra/network','/infra/cleaning','/infra/mikrotik','/bills') OR (name='Infrastruktur' AND path IS NULL))`)
+    const [folders] = await db.execute(`SELECT id FROM menus WHERE name='Infrastruktur' AND path IS NULL AND role='staff' ORDER BY id`) as any[]
+    if ((folders as any[]).length) {
+      const keep = (folders as any[])[0].id
+      await db.execute(`UPDATE menus SET parent_id=? WHERE role='staff' AND path IN ('/infra/rooms','/infra/network','/infra/cleaning','/infra/mikrotik')`, [keep])
+      await db.execute(`DELETE FROM menus WHERE name='Infrastruktur' AND path IS NULL AND role='staff' AND id<>?`, [keep])
+    }
+    await db.execute(`DELETE m FROM menus m JOIN menus k ON k.role=m.role AND k.path=m.path AND k.id<m.id
+                      WHERE m.role='staff' AND m.path IN ('/infra/rooms','/infra/network','/infra/cleaning','/infra/mikrotik','/bills')`)
+  } catch {}
 
   // Menu setting DingTalk (admin)
   await db.execute(`INSERT INTO menus (name, path, icon, order_index, role) SELECT 'DingTalk','/master/dingtalk','menu',14,'admin' WHERE NOT EXISTS (SELECT 1 FROM menus WHERE path='/master/dingtalk')`).catch(() => {})
@@ -1177,12 +1194,10 @@ async function migrate(db: mysql.Pool) {
       FOREIGN KEY (paid_by) REFERENCES users(id) ON DELETE SET NULL
     )
   `)
-  for (const role of ['admin', 'staff']) {
-    await db.execute(
-      `INSERT INTO menus (name, path, icon, order_index, role) SELECT 'Tagihan', '/bills', 'calendar', 21, ? WHERE NOT EXISTS (SELECT 1 FROM menus WHERE path='/bills' AND role=?)`,
-      [role, role]
-    ).catch(() => {})
-  }
+  // Satu baris role 'staff' cukup: sidebar admin ikut menampilkan menu role 'staff'.
+  await db.execute(
+    `INSERT INTO menus (name, path, icon, order_index, role) SELECT 'Tagihan', '/bills', 'calendar', 21, 'staff' WHERE NOT EXISTS (SELECT 1 FROM menus WHERE path='/bills' AND role IN ('staff','all'))`
+  ).catch(() => {})
 
   // Fix constraints that were never enforced (column-level REFERENCES shorthand) or
   // that block deletes (default RESTRICT) so ticket/task/prd/qc deletes clean up properly.

@@ -4,7 +4,7 @@
       <p class="text-sm text-slate-500">{{ t('infra.rooms.subtitle') }}</p>
       <div class="flex items-center gap-2">
         <AppRefreshButton :loading="pending" @click="refreshAll()" />
-        <button v-if="auth.isAdmin" @click="openRoomForm()" class="btn-primary">+ {{ t('infra.rooms.addRoom') }}</button>
+        <button v-if="auth.isStaffOrAdmin" @click="openRoomForm()" class="btn-primary">+ {{ t('infra.rooms.addRoom') }}</button>
       </div>
     </div>
 
@@ -38,7 +38,7 @@
               <p class="text-xs text-slate-500">{{ selected.location || '—' }}</p>
               <p v-if="selected.description" class="text-sm text-slate-600 mt-1">{{ selected.description }}</p>
             </div>
-            <div v-if="auth.isAdmin" class="flex gap-1 flex-shrink-0">
+            <div v-if="auth.isStaffOrAdmin" class="flex gap-1 flex-shrink-0">
               <button @click="openRoomForm(selected)" class="btn-ghost py-1 px-2 text-xs">{{ t('common.edit') }}</button>
               <button @click="deleteRoom(selected)" class="btn-ghost py-1 px-2 text-xs text-red-500 hover:bg-red-50">{{ t('common.delete') }}</button>
             </div>
@@ -48,7 +48,7 @@
           <div class="card overflow-hidden">
             <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
               <h4 class="text-sm font-semibold text-slate-900">{{ t('infra.rooms.devices') }}</h4>
-              <button v-if="auth.isAdmin" @click="openDeviceForm()" class="btn-secondary py-1 px-2 text-xs">+ {{ t('infra.rooms.addDevice') }}</button>
+              <button v-if="auth.isStaffOrAdmin" @click="openDeviceForm()" class="btn-secondary py-1 px-2 text-xs">+ {{ t('infra.rooms.addDevice') }}</button>
             </div>
             <div v-if="!roomDevices.length" class="p-4 text-sm text-slate-400 text-center">—</div>
             <div v-for="d in roomDevices" :key="d.id" class="flex items-center gap-3 px-4 py-2.5 border-b border-slate-50 last:border-0">
@@ -57,7 +57,7 @@
                 <div class="text-sm font-medium text-slate-900 truncate">{{ d.name }} <span v-if="!d.is_active" class="text-xs text-slate-400">({{ t('infra.common.inactive') }})</span></div>
                 <div class="text-xs text-slate-400 truncate">{{ [d.brand_model, d.ip_address, d.mac_address].filter(Boolean).join(' · ') || '—' }}</div>
               </div>
-              <template v-if="auth.isAdmin">
+              <template v-if="auth.isStaffOrAdmin">
                 <button @click="openDeviceForm(d)" class="btn-ghost py-1 px-2 text-xs">{{ t('common.edit') }}</button>
                 <button @click="deleteItem('devices', d)" class="btn-ghost py-1 px-2 text-xs text-red-500 hover:bg-red-50">{{ t('common.delete') }}</button>
               </template>
@@ -68,7 +68,7 @@
           <div class="card overflow-hidden">
             <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
               <h4 class="text-sm font-semibold text-slate-900">PC</h4>
-              <button v-if="auth.isAdmin" @click="openPcForm()" class="btn-secondary py-1 px-2 text-xs">+ {{ t('infra.rooms.addPc') }}</button>
+              <button v-if="auth.isStaffOrAdmin" @click="openPcForm()" class="btn-secondary py-1 px-2 text-xs">+ {{ t('infra.rooms.addPc') }}</button>
             </div>
             <div v-if="!roomPcs.length" class="p-4 text-sm text-slate-400 text-center">—</div>
             <div v-for="p in roomPcs" :key="p.id" class="flex items-center gap-3 px-4 py-2.5 border-b border-slate-50 last:border-0">
@@ -80,7 +80,7 @@
                 <div v-if="p.description" class="text-xs text-slate-400 truncate">{{ p.description }}</div>
               </div>
               <NuxtLink :to="{ path: '/infra/cleaning', query: { room_id: p.room_id, pc_id: p.id } }" class="btn-ghost py-1 px-2 text-xs">{{ t('infra.rooms.history') }}</NuxtLink>
-              <template v-if="auth.isAdmin">
+              <template v-if="auth.isStaffOrAdmin">
                 <button @click="openPcForm(p)" class="btn-ghost py-1 px-2 text-xs">{{ t('common.edit') }}</button>
                 <button @click="deleteItem('pcs', p)" class="btn-ghost py-1 px-2 text-xs text-red-500 hover:bg-red-50">{{ t('common.delete') }}</button>
               </template>

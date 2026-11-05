@@ -8,7 +8,7 @@
       <div class="flex items-center gap-2">
         <AppRefreshButton :loading="pending" @click="refreshAll()" />
         <button @click="openDone()" class="btn-secondary">{{ t('infra.cleaning.logAdhoc') }}</button>
-        <button v-if="auth.isAdmin" @click="openScheduleForm()" class="btn-primary">+ {{ t('infra.cleaning.addSchedule') }}</button>
+        <button v-if="auth.isStaffOrAdmin" @click="openScheduleForm()" class="btn-primary">+ {{ t('infra.cleaning.addSchedule') }}</button>
       </div>
     </div>
 
@@ -41,7 +41,7 @@
             <td class="px-2 py-2 text-xs">{{ s.assigned_name || '—' }}</td>
             <td class="px-2 py-2 whitespace-nowrap text-right">
               <button v-if="s.is_active" @click="openDone(s)" class="btn-primary py-1 px-2 text-xs">{{ t('infra.cleaning.markDone') }}</button>
-              <template v-if="auth.isAdmin">
+              <template v-if="auth.isStaffOrAdmin">
                 <button @click="openScheduleForm(s)" class="btn-ghost py-1 px-2 text-xs">{{ t('common.edit') }}</button>
                 <button @click="deleteSchedule(s)" class="btn-ghost py-1 px-2 text-xs text-red-500 hover:bg-red-50">{{ t('common.delete') }}</button>
               </template>
@@ -71,7 +71,7 @@
               <th class="text-left px-2 py-2">{{ t('infra.cleaning.cleanedBy') }}</th>
               <th class="text-left px-2 py-2">{{ t('infra.network.note') }}</th>
               <th class="text-left px-2 py-2">{{ t('infra.cleaning.photos') }}</th>
-              <th v-if="auth.isAdmin" class="px-2" />
+              <th v-if="auth.isStaffOrAdmin" class="px-2" />
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -94,7 +94,7 @@
                 </div>
                 <span v-else class="text-xs text-slate-400">—</span>
               </td>
-              <td v-if="auth.isAdmin" class="px-2"><button @click="deleteLog(l)" class="btn-ghost py-1 px-2 text-xs text-red-500 hover:bg-red-50">{{ t('common.delete') }}</button></td>
+              <td v-if="auth.isStaffOrAdmin" class="px-2"><button @click="deleteLog(l)" class="btn-ghost py-1 px-2 text-xs text-red-500 hover:bg-red-50">{{ t('common.delete') }}</button></td>
             </tr>
           </tbody>
         </table>
