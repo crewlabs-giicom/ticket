@@ -129,7 +129,7 @@ export default defineEventHandler(async (event) => {
     if (!isInternal) {
       triggerWebhook(db, ticket.project_id, 'ticket.commented', {
         ticket_id: Number(ticketId), ticket_number: ticket.ticket_number,
-        message, author: { id: user.id, name: user.name, email: user.email },
+        response_id: responseId!, message, author: { id: user.id, name: user.name, email: user.email },
       }).catch(() => {})
     }
 

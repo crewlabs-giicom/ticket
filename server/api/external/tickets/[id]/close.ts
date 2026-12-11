@@ -5,6 +5,8 @@ import { logActivity } from '../../../../utils/activity'
 import { resolveRegisteredSystemByApiKey, resolveUserByEmail } from '../../../../utils/externalAuth'
 import { triggerWebhook } from '../../../../utils/webhook'
 
+import { assertTicketViewer } from '../../../../utils/externalTicket'
+
 export default defineEventHandler(async (event) => {
   if (event.method !== 'POST') {
     throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })
@@ -26,7 +28,8 @@ export default defineEventHandler(async (event) => {
   if (ticket.project_id !== system.project_id) throw createError({ statusCode: 403, statusMessage: 'Ticket bukan milik project ini' })
 
   const body = await readBody(event).catch(() => ({}))
-  const { status_id, closed_by_email, resolution_type } = body || {}
+  const { status_id, closed_by_email, resolution_type, enforce_viewer } = body || {}
+  await assertTicketViewer(db, ticketId, closed_by_email, enforce_viewer, ticket)
 
   if (resolution_type && !['fixed', 'mismatch_requirement'].includes(resolution_type)) {
     throw createError({ statusCode: 400, statusMessage: "resolution_type harus 'fixed' atau 'mismatch_requirement'" })

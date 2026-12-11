@@ -482,3 +482,31 @@ function isValidSignature(rawBody, signatureHeader, secret) {
 
 - Tidak ada retry otomatis. Jika endpoint penerima gagal merespons, pengiriman dianggap gagal dan dicatat di tabel `webhook_deliveries` (untuk audit internal, tidak diekspos lewat API).
 - Pastikan endpoint penerima merespons cepat (di bawah beberapa detik) karena tidak ada mekanisme antrian di sisi pengirim.
+
+## Integrasi untuk sistem pelapor (mis. Dementer)
+
+### Membatasi akses per user: `enforce_viewer`
+
+Secara bawaan API key boleh membaca semua ticket di project-nya. Sistem yang meneruskan permintaan end-user **wajib** mengirim `enforce_viewer=1`: hanya creator, assignee, atau participant yang lolos, selain itu `403`.
+
+| Endpoint | Identitas user | Letak `enforce_viewer` |
+|---|---|---|
+| `GET /api/external/tickets/{id}` | `viewer_email` | query |
+| `GET /api/external/tickets/{id}/responses` | `viewer_email` | query |
+| `POST /api/external/tickets/{id}/comments` | `author_email` | body (catatan internal diabaikan) |
+| `POST /api/external/tickets/{id}/close` | `closed_by_email` | body |
+| `POST /api/external/tickets/{id}/read` | `viewer_email` | body |
+
+### Pesan per halaman
+
+`GET /api/external/tickets/{id}/responses?after_id=&before_id=&limit=` — `after_id` hanya pesan baru, `before_id` pesan lebih lama, tanpa keduanya = pesan terakhir (`limit` bawaan 30, maks 100). Balasan: `{ ticket, responses, has_more }`. Catatan internal tidak pernah ikut.
+
+### Balasan belum dibaca
+
+`GET /api/external/tickets/unread?mine_email=` → `{ total, tickets: [{ id, ticket_number, title, unread_count }] }`.
+
+### Tambahan pada daftar ticket
+
+Filter `is_resolved=0|1`, urutan `sort_by=updated_at`, dan field `last_response_message`, `last_response_at`.
+
+Webhook `ticket.commented` kini membawa `response_id`.

@@ -1,6 +1,8 @@
 import { getDb } from '../../../../database/index'
 import { resolveRegisteredSystemByApiKey, resolveUserByEmail } from '../../../../utils/externalAuth'
 
+import { assertTicketViewer } from '../../../../utils/externalTicket'
+
 export default defineEventHandler(async (event) => {
   if (event.method !== 'POST') {
     throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })
@@ -22,11 +24,13 @@ export default defineEventHandler(async (event) => {
   if (ticket.project_id !== system.project_id) throw createError({ statusCode: 403, statusMessage: 'Ticket bukan milik project ini' })
 
   const body = await readBody(event)
-  const { viewer_email } = body
+  const { viewer_email, enforce_viewer } = body
   if (!viewer_email) throw createError({ statusCode: 400, statusMessage: 'Field tidak lengkap (viewer_email wajib)' })
 
   const viewer = await resolveUserByEmail(db, viewer_email)
   if (!viewer) throw createError({ statusCode: 400, statusMessage: 'User viewer_email tidak ditemukan atau tidak aktif' })
+
+  await assertTicketViewer(db, ticketId, viewer_email, enforce_viewer)
 
   await db.execute(`
     INSERT INTO ticket_response_reads (ticket_id, user_id, last_read_response_id, last_read_at)

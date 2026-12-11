@@ -42,6 +42,11 @@ export default defineEventHandler(async (event) => {
     )`
     params.push(query.mine_email, query.mine_email)
   }
+  // Tab inbox: 1 = sudah selesai, 0 = masih aktif.
+  if (query.is_resolved === '0' || query.is_resolved === '1') {
+    where += ' AND t.status_id IN (SELECT id FROM ticket_statuses WHERE is_resolved = ?)'
+    params.push(Number(query.is_resolved))
+  }
   if (query.extended === '1') {
     where += ` AND EXISTS (SELECT 1 FROM activity_logs al WHERE al.entity_type = 'ticket' AND al.entity_id = t.id AND al.action = 'due_date_extended')`
   }
@@ -58,6 +63,7 @@ export default defineEventHandler(async (event) => {
     ticket_number: 't.ticket_number',
     priority_id: 't.priority_id',
     status_id: 't.status_id',
+    updated_at: 't.updated_at',
   }
   const sortCol = SORTABLE_COLUMNS[String(query.sort_by)] || SORTABLE_COLUMNS.created_at
   const sortDir = String(query.sort_dir).toUpperCase() === 'ASC' ? 'ASC' : 'DESC'
@@ -70,13 +76,16 @@ export default defineEventHandler(async (event) => {
     `SELECT COUNT(*) as total FROM tickets t WHERE ${where}`, params
   ) as any[]
 
-  const [tickets] = await db.execute(`
+  // `query`, bukan `execute`: MySQL 8.0.22+ menolak LIMIT/OFFSET sebagai parameter prepared statement.
+  const [tickets] = await db.query(`
     SELECT t.*,
       pr.name as priority_name, pr.color as priority_color,
       s.name as status_name, s.color as status_color, s.is_resolved as status_is_resolved,
       u1.name as created_by_name, u1.email as created_by_email,
       u2.name as assigned_to_name,
       sm.name as system_menu_name,
+      (SELECT LEFT(r.message, 160) FROM ticket_responses r WHERE r.ticket_id = t.id AND r.is_internal = 0 ORDER BY r.id DESC LIMIT 1) as last_response_message,
+      (SELECT r.created_at FROM ticket_responses r WHERE r.ticket_id = t.id AND r.is_internal = 0 ORDER BY r.id DESC LIMIT 1) as last_response_at,
       (SELECT COUNT(*) FROM ticket_responses r WHERE r.ticket_id = t.id AND r.is_internal = 0) as response_count,
       (SELECT COUNT(*) FROM ticket_attachments a WHERE a.ticket_id = t.id) as attachment_count,
       EXISTS (

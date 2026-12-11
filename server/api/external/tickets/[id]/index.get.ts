@@ -1,6 +1,8 @@
 import { getDb } from '../../../../database/index'
 import { resolveRegisteredSystemByApiKey, resolveUserByEmail } from '../../../../utils/externalAuth'
 
+import { assertTicketViewer } from '../../../../utils/externalTicket'
+
 export default defineEventHandler(async (event) => {
   const db = getDb()
   const apiKey = getHeader(event, 'x-api-key')
@@ -47,6 +49,7 @@ export default defineEventHandler(async (event) => {
   if (ticket && !viewerId) ticket.has_unread_response = false
   if (!ticket) throw createError({ statusCode: 404, statusMessage: 'Ticket tidak ditemukan' })
   if (ticket.project_id !== system.project_id) throw createError({ statusCode: 403, statusMessage: 'Ticket bukan milik project ini' })
+  await assertTicketViewer(db, id, query.viewer_email, query.enforce_viewer, ticket)
 
   const [responses] = await db.execute(`
     SELECT r.id, r.message, r.is_internal, r.created_at, u.name as user_name, u.email as user_email, u.role as user_role

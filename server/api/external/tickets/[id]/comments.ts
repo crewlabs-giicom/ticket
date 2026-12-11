@@ -6,6 +6,8 @@ import { resolveRegisteredSystemByApiKey, resolveUserByEmail } from '../../../..
 import { triggerWebhook } from '../../../../utils/webhook'
 import type { ResultSetHeader } from 'mysql2'
 
+import { assertTicketViewer } from '../../../../utils/externalTicket'
+
 export default defineEventHandler(async (event) => {
   if (event.method !== 'POST') {
     throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })
@@ -27,7 +29,7 @@ export default defineEventHandler(async (event) => {
   if (ticket.project_id !== system.project_id) throw createError({ statusCode: 403, statusMessage: 'Ticket bukan milik project ini' })
 
   const body = await readBody(event)
-  const { message, author_email, is_internal, attachments } = body
+  const { message, author_email, is_internal, attachments, enforce_viewer } = body
   if (!message || !author_email) {
     throw createError({ statusCode: 400, statusMessage: 'Field tidak lengkap (message, author_email wajib)' })
   }
@@ -35,7 +37,10 @@ export default defineEventHandler(async (event) => {
   const author = await resolveUserByEmail(db, author_email)
   if (!author) throw createError({ statusCode: 400, statusMessage: 'User author_email tidak ditemukan atau tidak aktif' })
 
-  const isInternal = is_internal ? 1 : 0
+  await assertTicketViewer(db, ticketId, author_email, enforce_viewer, ticket)
+
+  // Pelapor tidak boleh membuat catatan internal.
+  const isInternal = is_internal && !enforce_viewer ? 1 : 0
 
   const [r] = await db.execute(
     'INSERT INTO ticket_responses (ticket_id, user_id, message, is_internal) VALUES (?, ?, ?, ?)',
@@ -100,7 +105,7 @@ export default defineEventHandler(async (event) => {
     assigned_to: ticket.assigned_to,
   })
 
-  await triggerWebhook(db, system.project_id, 'ticket.commented', { ticket_id: ticketId, ticket_number: ticket.ticket_number, message, author: { id: author.id, name: author.name, email: author_email } })
+  await triggerWebhook(db, system.project_id, 'ticket.commented', { ticket_id: ticketId, ticket_number: ticket.ticket_number, response_id: responseId, message, author: { id: author.id, name: author.name, email: author_email } })
 
   return { success: true, data: response }
 })
