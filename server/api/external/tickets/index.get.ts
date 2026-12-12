@@ -85,6 +85,8 @@ export default defineEventHandler(async (event) => {
       u2.name as assigned_to_name,
       sm.name as system_menu_name,
       (SELECT LEFT(r.message, 160) FROM ticket_responses r WHERE r.ticket_id = t.id AND r.is_internal = 0 ORDER BY r.id DESC LIMIT 1) as last_response_message,
+      (SELECT ru.email FROM ticket_responses r JOIN users ru ON ru.id = r.user_id WHERE r.ticket_id = t.id AND r.is_internal = 0 ORDER BY r.id DESC LIMIT 1) as last_response_email,
+      (SELECT ru.name FROM ticket_responses r JOIN users ru ON ru.id = r.user_id WHERE r.ticket_id = t.id AND r.is_internal = 0 ORDER BY r.id DESC LIMIT 1) as last_response_name,
       (SELECT r.created_at FROM ticket_responses r WHERE r.ticket_id = t.id AND r.is_internal = 0 ORDER BY r.id DESC LIMIT 1) as last_response_at,
       (SELECT COUNT(*) FROM ticket_responses r WHERE r.ticket_id = t.id AND r.is_internal = 0) as response_count,
       (SELECT COUNT(*) FROM ticket_attachments a WHERE a.ticket_id = t.id) as attachment_count,
